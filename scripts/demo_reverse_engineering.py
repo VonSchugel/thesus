@@ -142,19 +142,38 @@ async def measure(client, base: str, artifact: bytes, rounds: int) -> dict:
     return {'rounds_per_mode': rounds, 'direct_parser': direct, 'integrated_api': integrated, 'model_tokens': 0}
 
 
+REA_VERSION = '7.2.0'
+
+
 def measure_rea(node: Path, cli: Path, fixture: Path, rounds: int) -> dict:
+    """Measure the separately staged static CLI only on the generated invoice fixture."""
+    manifest = cli.parent.parent / 'package.json'
+    if cli.parts[-2:] != ('scripts', 'rea.mjs') or not manifest.is_file():
+        raise ValueError('Expected the installed rea-agents/scripts/rea.mjs entry point')
+    package = json.loads(manifest.read_text(encoding='utf-8'))
+    if package.get('name') != 'rea-agents' or package.get('version') != REA_VERSION:
+        raise ValueError(f'This benchmark requires a clean installation of rea-agents@{REA_VERSION}')
+
+    # REA 7 can return a summary. This benchmark measures the inline application graph.
+    command = [str(node), str(cli), 'analyze-javascript-application', str(fixture), '--json', '--detail', 'complete']
     samples, sizes, ids = [], [], set()
     for _ in range(rounds + 1):
         start = time.perf_counter()
-        child = subprocess.run([str(node), str(cli), 'analyze-javascript-application', str(fixture), '--json'],
-                               capture_output=True, check=True, timeout=20)
+        child = subprocess.run(command, capture_output=True, check=True, timeout=20)
         samples.append(time.perf_counter() - start)
         result = json.loads(child.stdout)
-        graph = result['normalized_result']['graph']
-        assert 'invoice:total' in json.dumps(graph)
+        if (result.get('operation') != 'analyze_javascript_application'
+                or not result.get('evidence_id') or not isinstance(result.get('limitations'), list)):
+            raise ValueError('Expected REA static Evidence with identity and limitations')
+        nodes = result.get('normalized_result', {}).get('graph', {}).get('nodes', [])
+        if not any('invoice:total' in obs.get('label', '')
+                   and obs.get('evidence', {}).get('location', {}).get('value', {}).get('source') == 'main.cjs'
+                   for item in nodes for obs in item.get('observations', [])):
+            raise ValueError('Expected the inline REA graph with the invoice:total handler in main.cjs')
         ids.add(result['evidence_id'])
         sizes.append(len(child.stdout))
-    return {**timing(samples[1:]), 'rounds': rounds, 'evidence_bytes': sizes[-1], 'distinct_evidence_ids': len(ids)}
+    return {**timing(samples[1:]), 'rounds': rounds, 'rea_version': REA_VERSION,
+            'evidence_bytes': sizes[-1], 'distinct_evidence_ids': len(ids)}
 
 
 def write_js_fixture(directory: Path) -> None:
@@ -224,7 +243,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--zig', type=Path, help='Optional path to Zig for the two stripped ELF fixtures.')
     parser.add_argument('--node', type=Path, help='Optional Node executable for the self-authored IPC contract oracle.')
-    parser.add_argument('--rea-cli', type=Path, help='Optional path to a separately installed REA CLI entry script.')
+    parser.add_argument('--rea-cli', type=Path, help=f'Optional path to rea-agents@{REA_VERSION}/scripts/rea.mjs.')
     parser.add_argument('--export-js', type=Path, help='Create a new directory with the JavaScript fixture files.')
     parser.add_argument('--rounds', type=int, default=0, choices=range(0, 51), metavar='0..50')
     args = parser.parse_args()
