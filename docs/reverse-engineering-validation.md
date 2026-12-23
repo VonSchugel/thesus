@@ -12,15 +12,15 @@ Use the Python 3.12 environment described in the [workspace setup](../README.md#
 & $workspacePython -m scripts.demo_reverse_engineering
 ```
 
-The demo uses a disposable SQLite database and the fake browser. It builds its own inputs. Add `--node` with an installed Node executable for the independent IPC contract oracle. Add `--zig` with a Zig 0.15.2 executable to compile the two stripped ELF targets. The compiler output is only read as data. Add `--rea-cli` with the entry script of a separately staged `rea-agents@6.8.0` to benchmark standalone REA on the same JavaScript files. The benchmark calls the static CLI directly and requires `--node`.
+The demo uses a disposable SQLite database and the fake browser. It builds its own inputs. Add `--node` with an installed Node executable for the independent IPC contract oracle. Add `--zig` with a Zig 0.15.2 executable to compile the two stripped ELF targets. The compiler output is only read as data. For the optional REA comparison, use Node **24.24.0** and a clean, separately staged [rea-agents 7.2.0](https://github.com/morluto/rea/releases/tag/rea-agents-7.2.0) installation. Install from a reviewed lockfile with `npm ci --ignore-scripts --omit=optional` outside THESUS. Set `$reaCliPath` to that installation’s `node_modules/rea-agents/scripts/rea.mjs`. The benchmark checks the package version, requests the complete inline graph and checks the channel’s source location. It records the REA version in `standalone_rea`. The server and normal tests require no REA installation.
 
 ```powershell
 & $workspacePython -m scripts.demo_reverse_engineering --node $nodePath --zig $zigPath --rea-cli $reaCliPath --rounds 12
 ```
 
-## Demonstrations
+## Historical demonstrations with REA 6.8.0
 
-All targets were authored for this evaluation. The checks below ran on Windows 11, Python 3.12.14, Node 24.14.0, and Zig 0.15.2 with the pinned optional dependencies. The input digests let another run verify that it used the same fixtures. The benchmark concerns these small controlled targets.
+The figures below describe the original run. They do not measure 7.2.0. All targets were authored for this evaluation. The checks below ran on Windows 11, Python 3.12.14, Node 24.14.0, and Zig 0.15.2 with the pinned optional dependencies. The input digests let another run verify that it used the same fixtures. The benchmark concerns these small controlled targets.
 
 | Investigation and procedure | Evidence and independently specified oracle | Observed result and limit |
 | --- | --- | --- |
